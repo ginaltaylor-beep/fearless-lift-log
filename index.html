@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#172033">
-<title>Fearless Lift Log v16.9.1</title>
+<title>Fearless Lift Log v16.10.0</title>
 <style>
 :root{
   --bg:#f3f4f6;--card:#fff;--ink:#172033;--muted:#667085;--line:#d0d5dd;
@@ -54,6 +54,43 @@ input,select,textarea{width:100%;border:1px solid #c7cbd1;border-radius:10px;pad
 .history-item{padding:13px 0;border-bottom:1px solid #e5e7eb}.history-item:last-child{border-bottom:0}.history-top{display:flex;gap:10px;align-items:flex-start}.history-title{font-weight:800;flex:1}.history-meta{font-size:12px;color:var(--muted);margin-top:3px}
 .notice{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4;margin-top:12px}.awake-note{background:var(--goodbg);color:var(--good);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4;margin:0 0 12px}.hidden{display:none!important}
 @media(max-width:520px){.field-grid.three{grid-template-columns:1fr 1fr}.summary-stats{grid-template-columns:1fr 1fr 1fr}.day-grid{grid-template-columns:1fr 1fr}}
+/* Compact round-based station logger */
+.circuit-log{padding:12px 0 2px}
+.circuit-heading{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:4px}
+.circuit-heading strong{font-size:18px}
+.circuit-heading .badge{white-space:nowrap}
+.circuit-exercise{margin:10px 0;padding:11px}
+.circuit-input-grid{display:grid;grid-template-columns:minmax(62px,.7fr) minmax(0,1.55fr) minmax(82px,1fr);gap:7px;align-items:end}
+.circuit-input-grid:has(> .field:nth-child(2):last-child){grid-template-columns:1fr 1fr}
+.circuit-input-grid label{font-size:11px;line-height:1.25}
+.circuit-input-grid input,.circuit-input-grid select{min-width:0;padding:8px 5px}
+.circuit-weight-stepper{grid-template-columns:32px minmax(0,1fr) 32px;gap:3px}
+.circuit-weight-stepper button{font-size:20px}
+.circuit-details{margin-top:9px}
+.circuit-details summary{font-size:12px;color:var(--muted);cursor:pointer;line-height:1.6}
+.circuit-details .technique-focus{margin-top:7px}
+.circuit-counter,.circuit-partial{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px;margin-top:12px}
+.circuit-counter label{font-size:14px;color:var(--ink);font-weight:800;margin-bottom:8px}
+.circuit-counter .stepper{grid-template-columns:56px minmax(0,1fr) 56px;max-width:260px;margin:0 auto}
+.circuit-counter .stepper button{min-height:52px;font-size:25px}
+.circuit-counter input{font-size:28px;font-weight:850;min-height:52px}
+.circuit-partial .sub{margin:4px 0}
+.circuit-partial-row{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eaecf0}
+.circuit-partial-row:last-child{border-bottom:0;padding-bottom:0}
+.circuit-partial-row label{margin:0;font-size:12px;line-height:1.4}
+.circuit-partial-row label strong{display:block;color:var(--ink);font-size:14px}
+.circuit-partial-row label span{display:block}
+.circuit-partial-row input{width:78px;flex:0 0 78px;font-weight:800}
+.circuit-score{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--goodbg);color:var(--good);border-radius:12px;margin:12px 0;padding:12px}
+.circuit-score .sub{font-size:11px;color:var(--good);margin:0 0 3px}
+.circuit-score [data-circuit-score]{font-size:20px;white-space:nowrap}
+.circuit-switch{width:100%;margin-bottom:5px}
+@media(max-width:430px){
+ .circuit-input-grid{grid-template-columns:1fr 1fr}
+ .circuit-input-grid:has(> .field:nth-child(3)) .field:nth-child(2){grid-column:2;grid-row:1/3;align-self:center}
+ .circuit-input-grid:has(> .field:nth-child(3)) .field:nth-child(3){grid-column:1;grid-row:2}
+ .circuit-weight-stepper{grid-template-columns:34px minmax(0,1fr) 34px}
+}
 </style>
 </head>
 <body>
@@ -243,6 +280,7 @@ function migrateOldFriday(){
 function newWorkout(day,date=today()){
  const w={id:uid(),version:'16',program:programs[day].month||'August 2026',day,title:programs[day].title,date,startStation:null,stationOrder:[],completed:{},data:{},notes:'',includeInProgressReports:true,startedAt:new Date().toISOString(),finishedAt:null};
  Object.values(programs[day].stations).flatMap(st=>st.exercises).forEach(id=>w.data[id]=defaultData(exerciseDefinition(id)));
+ initializeCircuitInputs(w,day);
  return w;
 }
 function defaultData(ex){
@@ -376,7 +414,7 @@ function repairWorkoutForProgram(workout,day){
  }
  return w;
 }
-function openDay(day){try{saveDraft();let w=db.drafts[day];if(!w||w.date!==today())w=newWorkout(day);w=repairWorkoutForProgram(w,day);db.drafts[day]=w;saveDb();view={screen:'workout',day,workout:w,summary:null,editingId:null};requestWakeLock();render()}catch(err){console.error('Could not open workout:',err);alert('The workout could not open. Please close and reopen the app. Your saved history is safe.')}}
+function openDay(day){try{saveDraft();let w=db.drafts[day];if(!w||w.date!==today())w=newWorkout(day);w=repairWorkoutForProgram(w,day);initializeCircuitInputs(w,day);db.drafts[day]=w;saveDb();view={screen:'workout',day,workout:w,summary:null,editingId:null};requestWakeLock();render()}catch(err){console.error('Could not open workout:',err);alert('The workout could not open. Please close and reopen the app. Your saved history is safe.')}}
 function openHistory(){saveDraft();releaseWakeLock();view={screen:'history',day:null,workout:null,summary:null,editingId:null};render()}
 function replayLastFinish(){
  const last=[...db.history].sort((a,b)=>(b.finishedAt||b.date).localeCompare(a.finishedAt||a.date))[0];
@@ -589,6 +627,152 @@ function exerciseHtml(id,exerciseIndex=0,stationNumber=1){
  const inc=ex.increment!=null?`<div class="increment-row">Weight +/− changes by <select onchange="setIncrement('${id}',this.value)">${INCREMENTS.map(v=>`<option value="${v}" ${currentIncrement(id)===v?'selected':''}>${v} lb</option>`).join('')}</select></div>`:'';
  return `<div class="exercise" style="--exercise-bg:${exerciseColor(exerciseIndex,stationNumber)}"><h3>${ex.name}</h3><div class="hint">${ex.target?`Target: ${ex.target}`:ex.label}${ex.note?` · ${ex.note}`:''}</div>${ex.cue?`<div class="cue"><strong>Coach cue:</strong> ${coachCueHtml(ex.cue)}</div>`:''}<div class="previous">${lastExerciseSummary(id)}</div>${body}${inc}</div>`;
 }
+// Circuit inputs are an additive workout property; calculated per-exercise sets
+// remain the source for volume, history, backups and existing progress reports.
+function circuitInt(value,min=0,max=999){
+ const number=Number(value);
+ return Number.isFinite(number)?Math.min(max,Math.max(min,Math.floor(number))):min;
+}
+function circuitConfiguration(station){
+ const config=station?.circuit;
+ if(config?.type!=='rounds'||!station.exercises?.length)return null;
+ const ids=station.exercises;
+ if(!ids.every(id=>['weight','reps'].includes(exerciseDefinition(id).kind)&&Number.isInteger(config.roundReps?.[id])&&config.roundReps[id]>0&&config.roundReps[id]<=999))return null;
+ return config;
+}
+function activeCircuit(w,n,station){
+ const c=w.circuitInputs?.[n];
+ if(!c||c.mode!=='circuit'||!Array.isArray(c.ids)||!c.entries)return null;
+ if(station&&(station.exercises.length!==c.ids.length||!station.exercises.every((id,i)=>id===c.ids[i])))return null;
+ if(!c.ids.every(id=>c.entries[id]&&['weight','reps'].includes(exerciseDefinition(id).kind)))return null;
+ return c;
+}
+function initializeCircuitInputs(w,day){
+ for(const [n,station] of Object.entries(programs[day].stations)){
+  const config=circuitConfiguration(station);
+  if(!config||w.completed?.[n]||w.circuitInputs?.[n])continue;
+  // Never replace a partially logged legacy station with inferred rounds.
+  if(!station.exercises.every(id=>Array.isArray(w.data[id])&&!w.data[id].some(hasLoggedValue)))continue;
+  const ids=[...station.exercises],entries={};
+  for(const id of ids)entries[id]={...defaultData(exerciseDefinition(id))[0],repsPerRound:config.roundReps[id],partial:0};
+  w.circuitInputs=w.circuitInputs||{};
+  w.circuitInputs[n]={mode:'circuit',ids,rounds:0,entries,roundsTarget:config.roundsTarget||'',amrapFromWeek:config.amrapFromWeek||null};
+ }
+}
+function circuitCounts(c){
+ let perRound=0,extra=0;
+ for(const id of c.ids){
+  const e=c.entries[id],target=circuitInt(e.repsPerRound,1);
+  perRound+=target*sideMultiplier(exerciseDefinition(id));
+  extra+=circuitInt(e.partial,0,target)*sideMultiplier(exerciseDefinition(id));
+ }
+ const rounds=circuitInt(c.rounds,0,100);
+ return {rounds,extra,total:rounds*perRound+extra};
+}
+function syncCircuitSets(w,n){
+ const c=activeCircuit(w,n);
+ if(!c)return;
+ const rounds=circuitInt(c.rounds,0,100);
+ for(const id of c.ids){
+  const ex=exerciseDefinition(id),e=c.entries[id],target=circuitInt(e.repsPerRound,1),partial=circuitInt(e.partial,0,target);
+  // Do not count a planned load or difficulty as performed until reps exist.
+  const set={...defaultData(ex)[0],difficulty:e.difficulty||'',setup:e.setup||'',techniqueFocus:!!e.techniqueFocus};
+  if(ex.kind==='weight')set.weight=e.weight??'';
+  const rows=Array.from({length:rounds},()=>({...set,reps:String(target)}));
+  if(partial)rows.push({...set,reps:String(partial)});
+  w.data[id]=rows.length?rows:defaultData(ex);
+ }
+}
+function refreshCircuit(n){
+ const c=activeCircuit(view.workout,n);
+ if(!c)return;
+ const el=document.getElementById('circuit-'+n);
+ if(!el)return;
+ const counts=circuitCounts(c);
+ el.querySelector('[data-circuit-rounds]').value=counts.rounds;
+ el.querySelector('[data-circuit-score]').textContent=counts.total.toLocaleString()+' reps';
+ el.querySelector('[data-circuit-breakdown]').textContent=counts.rounds+' full round'+(counts.rounds===1?'':'s')+(counts.extra?' + '+counts.extra+' extra reps':'');
+ for(const id of c.ids){
+  const e=c.entries[id],partial=el.querySelector('[data-circuit-partial="'+id+'"]');
+  if(partial){partial.max=e.repsPerRound;partial.value=e.partial;}
+ }
+}
+function changeCircuitRounds(n,value){
+ const c=activeCircuit(view.workout,n);
+ if(!c)return;
+ c.rounds=circuitInt(value,0,100);
+ syncCircuitSets(view.workout,n);saveDraft();refreshCircuit(n);
+}
+function stepCircuitRounds(n,direction){
+ const c=activeCircuit(view.workout,n);
+ if(c)changeCircuitRounds(n,c.rounds+direction);
+}
+function changeCircuitEntry(n,id,key,value,input){
+ const c=activeCircuit(view.workout,n),e=c?.entries[id];
+ if(!e)return;
+ if(key==='repsPerRound'){
+  e.repsPerRound=circuitInt(value,1);
+  e.partial=circuitInt(e.partial,0,e.repsPerRound);
+ }else if(key==='partial')e.partial=circuitInt(value,0,e.repsPerRound);
+ else if(key==='weight'){
+  const number=Number(value);
+  e.weight=value===''||!Number.isFinite(number)||number<0?'':String(Math.round(number*100)/100);
+ }else if(key==='difficulty')e.difficulty=DIFFICULTIES.some(([v])=>v===value)?value:'';
+ else if(key==='techniqueFocus')e.techniqueFocus=!!value;
+ else if(key==='setup')e.setup=String(value);
+ else return;
+ // An entirely completed partial round is another full round, not extra reps.
+ if(['partial','repsPerRound'].includes(key)&&c.rounds<100&&c.ids.every(i=>c.entries[i].partial===c.entries[i].repsPerRound)){
+  c.rounds++;for(const i of c.ids)c.entries[i].partial=0;
+ }
+ if(input&&['repsPerRound','partial','weight'].includes(key))input.value=e[key];
+ syncCircuitSets(view.workout,n);saveDraft();refreshCircuit(n);
+}
+function stepCircuitWeight(n,id,direction){
+ const e=activeCircuit(view.workout,n)?.entries[id];
+ if(!e)return;
+ const value=Math.max(0,Math.round(((Number(e.weight)||0)+direction*currentIncrement(id))*100)/100);
+ changeCircuitEntry(n,id,'weight',String(value),document.querySelector('#circuit-'+n+' [data-circuit-weight="'+id+'"]'));
+}
+function useIndividualCircuitSets(n){
+ const c=activeCircuit(view.workout,n);
+ if(!c||!confirm('Switch this station to individual sets? Your recorded rounds and reps will remain as normal exercise sets. Use this option when weights or reps change between rounds.'))return;
+ syncCircuitSets(view.workout,n);
+ // An explicit opt-out prevents a blank draft from being reinitialized.
+ c.mode='sets';saveDraft();render();
+}
+function circuitPlanLabel(c,w){
+ const month=monthDatePrefix(w.program||''),date=String(w.date||'');
+ if(c.amrapFromWeek&&month&&date.startsWith(month+'-')){
+  const week=Math.ceil(Number(date.slice(8,10))/7);
+  if(week>=c.amrapFromWeek)return 'AMRAP';
+ }
+ return c.roundsTarget||'Circuit / AMRAP';
+}
+function circuitResultLines(w){
+ return Object.entries(w.circuitInputs||{}).flatMap(([n,c])=>{
+  if(!activeCircuit(w,n))return [];
+  const {rounds,extra,total}=circuitCounts(c);
+  return total?[('Station '+n+' · '+circuitPlanLabel(c,w)+': '+rounds+' full round'+(rounds===1?'':'s')+(extra?' + '+extra+' extra reps':'')+' · '+total+' total reps')]:[];
+ });
+}
+function circuitPrevious(id){
+ const record=mostRecentExerciseRecord(id),rows=record?.workout?.data?.[record.exerciseId];
+ const last=Array.isArray(rows)?[...rows].reverse().find(s=>Number(s.reps)>0):null;
+ if(!last)return '';
+ return 'Last: '+(last.weight!==undefined&&last.weight!==''?last.weight+' lb · ':'')+last.reps+' reps'+(last.difficulty?' · '+last.difficulty:'')+' ('+formatHistoryDate(record.workout.date)+')';
+}
+function circuitHtml(n,station,c){
+ const w=view.workout,counts=circuitCounts(c);
+ const fields=c.ids.map((id,i)=>{
+  const ex=exerciseDefinition(id),e=c.entries[id],previous=circuitPrevious(id);
+  const weight=ex.kind==='weight'?`<div class="field"><label for="circuit-${n}-${id}-weight">${esc(ex.label||'Weight')} (lb)</label><div class="stepper circuit-weight-stepper"><button type="button" aria-label="Decrease ${esc(ex.name)} weight" onclick="stepCircuitWeight(${n},'${id}',-1)">−</button><input id="circuit-${n}-${id}-weight" data-circuit-weight="${id}" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" value="${esc(e.weight)}" onchange="changeCircuitEntry(${n},'${id}','weight',this.value,this)"><button type="button" aria-label="Increase ${esc(ex.name)} weight" onclick="stepCircuitWeight(${n},'${id}',1)">+</button></div></div>`:'';
+  return `<div class="exercise circuit-exercise" style="--exercise-bg:${exerciseColor(i,n)}"><h3>${esc(ex.name)}</h3>${previous?`<div class="hint">${esc(previous)}</div>`:''}${ex.cue?`<div class="cue"><strong>Coach cue:</strong> ${coachCueHtml(ex.cue)}</div>`:''}<div class="circuit-input-grid"><div class="field"><label for="circuit-${n}-${id}-reps">Reps per round</label><input id="circuit-${n}-${id}-reps" type="number" min="1" max="999" step="1" inputmode="numeric" value="${e.repsPerRound}" onchange="changeCircuitEntry(${n},'${id}','repsPerRound',this.value,this)"></div>${weight}<div class="field"><label for="circuit-${n}-${id}-difficulty">Difficulty</label><select id="circuit-${n}-${id}-difficulty" onchange="changeCircuitEntry(${n},'${id}','difficulty',this.value)">${DIFFICULTIES.map(([v,l])=>`<option value="${v}" ${e.difficulty===v?'selected':''}>${l}</option>`).join('')}</select></div></div><details class="circuit-details"${e.techniqueFocus||e.setup?' open':''}><summary>Technique / setup (optional)</summary><label class="technique-focus"><input type="checkbox" ${e.techniqueFocus?'checked':''} onchange="changeCircuitEntry(${n},'${id}','techniqueFocus',this.checked)"><span>🎯 Technique Focus</span></label><div class="setup-field"><textarea aria-label="${esc(ex.name)} setup notes" placeholder="Technique, tempo, form notes…" onchange="changeCircuitEntry(${n},'${id}','setup',this.value)">${esc(e.setup)}</textarea></div></details></div>`;
+ }).join('');
+ const partial=c.ids.map(id=>`<div class="circuit-partial-row"><label for="circuit-${n}-${id}-partial"><strong>${esc(exerciseDefinition(id).name)}</strong><span>Reps completed in next round</span></label><input id="circuit-${n}-${id}-partial" data-circuit-partial="${id}" type="number" min="0" max="${c.entries[id].repsPerRound}" step="1" inputmode="numeric" value="${c.entries[id].partial}" onchange="changeCircuitEntry(${n},'${id}','partial',this.value,this)"></div>`).join('');
+ return `<div class="circuit-log" id="circuit-${n}"><div class="circuit-heading"><strong>Circuit / AMRAP</strong><span class="badge">${esc(circuitPlanLabel(c,w))}</span></div><div class="sub">Enter loads and reps once. Use the same settings for each round.</div>${fields}<div class="circuit-counter"><label for="circuit-${n}-rounds">Completed rounds</label><div class="stepper"><button type="button" aria-label="Subtract completed round" onclick="stepCircuitRounds(${n},-1)">−</button><input id="circuit-${n}-rounds" data-circuit-rounds type="number" min="0" max="100" step="1" inputmode="numeric" value="${counts.rounds}" onchange="changeCircuitRounds(${n},this.value)"><button type="button" aria-label="Add completed round" onclick="stepCircuitRounds(${n},1)">+</button></div></div><div class="circuit-partial"><strong>Unfinished final round</strong><div class="sub">Enter only extra reps after your completed rounds.</div>${partial}</div><div class="circuit-score" aria-live="polite"><div><div class="sub">Total completed</div><strong data-circuit-breakdown>${counts.rounds} full round${counts.rounds===1?'':'s'}${counts.extra?' + '+counts.extra+' extra reps':''}</strong></div><strong data-circuit-score>${counts.total.toLocaleString()} reps</strong></div><button class="secondary small-btn circuit-switch" onclick="useIndividualCircuitSets(${n})">Use individual sets instead</button><div class="hint">For changes in weight or target reps between rounds.</div></div>`;
+}
+
 function coachCueHtml(cue){
  const raw=String(cue||'').trim();
  if(/^https:\/\/[^\s<>"']+$/i.test(raw))return `<a href="${esc(raw)}" target="_blank" rel="noopener noreferrer">Open coaching demonstration ↗</a>`;
@@ -1011,14 +1195,14 @@ function renderWorkout(){
  const order=w.startStation?`<div class="order">Started at Station ${w.startStation} · ${w.stationOrder.join(' → ')}</div>`:'';
  const stationOrder=w.startStation?w.stationOrder:nums;
  const ordinals=['1st','2nd','3rd','4th','5th','6th'];
- const stations=stationOrder.map((n,pos)=>{const done=!!w.completed[n],station=p.stations[n],ids=station.exercises;return `<section class="card" id="station-${n}" style="scroll-margin-top:88px"><div class="station-head" onclick="this.nextElementSibling.classList.toggle('hidden')"><div><div class="station-title"><span aria-hidden="true">${STATION_ICONS[n]||''}</span> Station ${n} • ${esc(station.name)}</div><div class="station-location">${esc(station.duration||'')}</div><div class="station-meta">${w.startStation?ordinals[pos]+' in workout':'Choose a starting station'}</div></div><span class="badge ${done?'done':''}">${done?'Complete':'Open'}</span></div><div class="station-body ${done?'hidden':''}">${station.note?`<div class="cue">${esc(station.note)}</div>`:''}${ids.map((id,exerciseIndex)=>exerciseHtml(id,exerciseIndex,n)).join('')}<button class="complete ${done?'done':''}" onclick="event.stopPropagation();toggleStation(${n})">${done?'✓ Station Complete':'Mark Station Complete'}</button></div></section>`}).join('');
+ const stations=stationOrder.map((n,pos)=>{const done=!!w.completed[n],station=p.stations[n],ids=station.exercises;return `<section class="card" id="station-${n}" style="scroll-margin-top:88px"><div class="station-head" onclick="this.nextElementSibling.classList.toggle('hidden')"><div><div class="station-title"><span aria-hidden="true">${STATION_ICONS[n]||''}</span> Station ${n} • ${esc(station.name)}</div><div class="station-location">${esc(station.duration||'')}</div><div class="station-meta">${w.startStation?ordinals[pos]+' in workout':'Choose a starting station'}</div></div><span class="badge ${done?'done':''}">${done?'Complete':'Open'}</span></div><div class="station-body ${done?'hidden':''}">${station.note?`<div class="cue">${esc(station.note)}</div>`:''}${activeCircuit(w,n,station)?circuitHtml(n,station,activeCircuit(w,n,station)):ids.map((id,exerciseIndex)=>exerciseHtml(id,exerciseIndex,n)).join('')}<button class="complete ${done?'done':''}" onclick="event.stopPropagation();toggleStation(${n})">${done?'✓ Station Complete':'Mark Station Complete'}</button></div></section>`}).join('');
  const notice=view.editingId?'✏️ Editing a completed workout. Make your corrections, then tap Save Changes.':'☀️ Screen stays awake while this workout is open. “Repeat Previous Performance” copies load, reps, bands, hook height, variation, difficulty, Technique Focus, and setup notes.';
  return `<div class="awake-note">${notice}</div>${startCard}${order}${stations}<section class="card pad" id="workout-notes" style="scroll-margin-top:88px"><strong>Workout notes</strong><textarea id="workoutNotes" placeholder="Anything worth remembering…" onchange="view.workout.notes=this.value;saveDraft()">${esc(w.notes)}</textarea></section>`;
 }
-function renderSummary(){const w=view.workout,s=view.summary,highlights=s.highlights||w.highlights||['⭐ Workout complete'],backupCurrent=db.lastBackupWorkoutId===w.id,title=s.edited?'✏️ Workout Updated':'🏋️ Workout Complete!',message=s.edited?'Your corrected workout now totals':'Congratulations — you lifted';return `<section class="card summary"><h2>${title}</h2><div class="sub">${w.day} · ${w.title}</div><div class="congrats-volume">${message} ${s.volume.toLocaleString()} pounds${s.edited?'.':' today!'}</div><div class="highlights">${highlights.map(h=>`<div class="highlight">${esc(h)}</div>`).join('')}</div><div class="remember"><div class="sub">Today you'll remember:</div><strong>${esc(w.primaryHighlight||highlights[0])}</strong></div><div class="summary-stats"><div class="stat"><strong>${s.exercises}</strong><span>exercises</span></div><div class="stat"><strong>${s.sets}</strong><span>sets logged</span></div><div class="stat"><strong>${s.duration||'—'}</strong><span>${s.duration?'minutes':'duration'}</span></div></div><div class="sub" style="margin-top:8px">Training volume = weight × reps, including both dumbbells and both sides when applicable.</div><div class="notice">✓ Saved on this device<br>${backupCurrent?'✓ Latest workout backup completed':'iCloud backup still needed'}</div><div class="actions" style="margin-top:16px"><button onclick="editWorkout('${w.id}')">Edit Workout</button><button onclick="downloadBackup(view.workout)">Save to iCloud</button><button class="primary" onclick="goHome()">Return Home</button></div><p class="sub" style="margin-top:18px">${s.edited?'Correction saved.':'See you next workout. 💪'}</p></section>`}
+function renderSummary(){const w=view.workout,s=view.summary,highlights=s.highlights||w.highlights||['⭐ Workout complete'],backupCurrent=db.lastBackupWorkoutId===w.id,title=s.edited?'✏️ Workout Updated':'🏋️ Workout Complete!',message=s.edited?'Your corrected workout now totals':'Congratulations — you lifted';return `<section class="card summary"><h2>${title}</h2><div class="sub">${w.day} · ${w.title}</div><div class="congrats-volume">${message} ${s.volume.toLocaleString()} pounds${s.edited?'.':' today!'}</div><div class="highlights">${highlights.map(h=>`<div class="highlight">${esc(h)}</div>`).join('')}</div><div class="remember"><div class="sub">Today you'll remember:</div><strong>${esc(w.primaryHighlight||highlights[0])}</strong></div><div class="summary-stats"><div class="stat"><strong>${s.exercises}</strong><span>exercises</span></div><div class="stat"><strong>${s.sets}</strong><span>sets logged</span></div><div class="stat"><strong>${s.duration||'—'}</strong><span>${s.duration?'minutes':'duration'}</span></div></div><div class="sub" style="margin-top:8px">Training volume = weight × reps, including both dumbbells and both sides when applicable.</div>${circuitResultLines(w).map(line=>`<div class="previous" style="text-align:left">${esc(line)}</div>`).join('')}<div class="notice">✓ Saved on this device<br>${backupCurrent?'✓ Latest workout backup completed':'iCloud backup still needed'}</div><div class="actions" style="margin-top:16px"><button onclick="editWorkout('${w.id}')">Edit Workout</button><button onclick="downloadBackup(view.workout)">Save to iCloud</button><button class="primary" onclick="goHome()">Return Home</button></div><p class="sub" style="margin-top:18px">${s.edited?'Correction saved.':'See you next workout. 💪'}</p></section>`}
 function renderHistory(){
  const rows=[...db.history].sort((a,b)=>(b.finishedAt||b.date).localeCompare(a.finishedAt||a.date));
- return `<section class="card pad"><strong>Workout History</strong><div class="sub">Your strength story, workout by workout. Tap Edit to correct a completed workout.</div>${rows.length?rows.map(w=>`<div class="history-item"><div class="history-top"><div><div class="history-title">${w.day} · ${w.title}</div><div class="history-meta">${w.date} · ${totalVolume(w).toLocaleString()} lb volume</div></div><div class="actions" style="margin-top:0"><button class="small-btn" onclick="editWorkout('${w.id}')">Edit</button><button class="small-btn" onclick="downloadBackup(db.history.find(x=>x.id==='${w.id}'))">Backup</button></div></div>${(w.highlights||[]).slice(0,3).map(h=>`<div class="sub" style="margin-top:6px">${esc(h)}</div>`).join('')}${w.notes?`<div class="sub" style="margin-top:6px">${esc(w.notes)}</div>`:''}</div>`).join(''):'<p class="sub">No completed workouts yet.</p>'}</section>`;
+ return `<section class="card pad"><strong>Workout History</strong><div class="sub">Your strength story, workout by workout. Tap Edit to correct a completed workout.</div>${rows.length?rows.map(w=>`<div class="history-item"><div class="history-top"><div><div class="history-title">${w.day} · ${w.title}</div><div class="history-meta">${w.date} · ${totalVolume(w).toLocaleString()} lb volume</div></div><div class="actions" style="margin-top:0"><button class="small-btn" onclick="editWorkout('${w.id}')">Edit</button><button class="small-btn" onclick="downloadBackup(db.history.find(x=>x.id==='${w.id}'))">Backup</button></div></div>${circuitResultLines(w).map(line=>`<div class="sub" style="margin-top:6px">${esc(line)}</div>`).join('')}${(w.highlights||[]).slice(0,3).map(h=>`<div class="sub" style="margin-top:6px">${esc(h)}</div>`).join('')}${w.notes?`<div class="sub" style="margin-top:6px">${esc(w.notes)}</div>`:''}</div>`).join(''):'<p class="sub">No completed workouts yet.</p>'}</section>`;
 }
 function render(){
  migrateDatabaseToV14();migrateOldFriday();const app=document.getElementById('app'),footer=document.getElementById('footer'),back=document.getElementById('backBtn'),sub=document.getElementById('headerSub'),top=document.getElementById('topBtn');
