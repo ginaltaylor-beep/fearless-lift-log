@@ -566,6 +566,16 @@ window.FEARLESS_PROGRAM = {
           "kettlebell_swing",
           "bear_walkouts"
         ],
+        "circuit": {
+          "type": "rounds",
+          "roundReps": {
+            "goblet_squat": 8,
+            "kettlebell_swing": 10,
+            "bear_walkouts": 10
+          },
+          "roundsTarget": "4–5 rounds",
+          "amrapFromWeek": 4
+        },
         "note": "Mats away; KB handles. Weeks 1–3: 4–5 rounds. Weeks 4–5: AMRAP."
       }
     }
