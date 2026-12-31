@@ -320,18 +320,19 @@ window.FEARLESS_PROGRAM = {
     "multiplier": 2,
     "category": "Lower Body Push",
     "equipment": "Dumbbells",
-    "target": "10ea",
-    "note": "Enter total reps across both legs (10 right + 10 left = 20).",
+    "target": "20 total (10 down + 10 back)",
+    "repsLabel": "Reps (total lunges)",
+    "note": "One full set is 10 lunges down and 10 back: log 20 total reps. Enter the weight of one dumbbell; both are counted in volume.",
     "sideMultiplier": 1
   },
   "close_grip_bench_press": {
     "name": "Close-Grip Bench Press",
     "kind": "weight",
-    "label": "Total weight",
+    "label": "Weight (each hand)",
     "increment": 2.5,
-    "multiplier": 1,
+    "multiplier": 2,
     "category": "Upper Body Push",
-    "equipment": "Barbell",
+    "equipment": "Dumbbells",
     "target": "6-8"
   },
   "side_plank_hip_abduction": {
