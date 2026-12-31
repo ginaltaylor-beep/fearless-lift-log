@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#172033">
-<title>Fearless Lift Log v16.10.0</title>
+<title>Fearless Lift Log v16.11.0</title>
 <style>
 :root{
   --bg:#f3f4f6;--card:#fff;--ink:#172033;--muted:#667085;--line:#d0d5dd;
@@ -91,11 +91,57 @@ input,select,textarea{width:100%;border:1px solid #c7cbd1;border-radius:10px;pad
  .circuit-input-grid:has(> .field:nth-child(3)) .field:nth-child(3){grid-column:1;grid-row:2}
  .circuit-weight-stepper{grid-template-columns:34px minmax(0,1fr) 34px}
 }
+
+/* Exercise history opens above the existing screen without rebuilding or saving it. */
+.exercise-history-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%;background:transparent;min-height:42px;padding:3px 0;font-weight:850;border-radius:6px;color:var(--ink)}
+.exercise-history-trigger .history-link-label{color:var(--muted);font-size:12px;font-weight:700;white-space:nowrap}
+.exercise-index-open{display:block;width:100%;text-align:left;background:transparent;border-radius:6px;padding:0;min-height:44px;font-weight:400}
+.exercise-index-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.exercise-index-chevron{font-size:23px;color:var(--muted);line-height:1;flex:none}
+.exercise-history-trigger:focus-visible,.exercise-index-open:focus-visible{outline:2px solid #344054;outline-offset:3px}
+.exercise-history-dialog{width:min(600px,calc(100% - 20px));max-width:600px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 12px 40px rgba(16,24,40,.24);overflow:hidden}
+.exercise-history-dialog[open]{display:flex;flex-direction:column}
+.exercise-history-dialog::backdrop{background:rgba(16,24,40,.48)}
+.exercise-history-dialog .exercise-history-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex:none;padding:16px;background:var(--card);border-bottom:1px solid var(--line)}
+.exercise-history-dialog .exercise-history-head h2{font-size:21px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+.exercise-history-close{flex:none;min-width:70px}
+.exercise-history-body{overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;min-height:0;padding:12px}
+.exercise-history-overview{margin:0 0 12px;padding:11px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+.exercise-history-overview strong{display:block;font-size:17px;margin-top:2px}
+.exercise-history-session{background:var(--card);border:1px solid var(--line);border-radius:13px;overflow:hidden;margin-bottom:10px}
+.exercise-history-session-title{padding:12px 12px 9px;display:flex;gap:6px;align-items:flex-start;justify-content:space-between}
+.exercise-history-session-title h3{margin:0;font-size:16px}
+.exercise-history-session-title .badge{flex:none;font-size:11px;white-space:nowrap}
+.exercise-history-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:13px;text-align:left}
+.exercise-history-table th,.exercise-history-table td{padding:9px 8px;vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+.exercise-history-table th{font-size:11px;color:var(--muted);background:#f8fafc;font-weight:750}
+.exercise-history-table th:first-child,.exercise-history-table td:first-child{width:15%;padding-left:12px}
+.exercise-history-table th:nth-child(2){width:40%}
+.exercise-history-table th:nth-child(3){width:21%}
+.exercise-history-table th:nth-child(4){width:24%}
+.exercise-history-table .history-set-main{border-top:1px solid #eaecf0;font-weight:650}
+.exercise-history-table .history-set-extra td{padding:0 12px 10px;width:auto;font-size:12px;font-weight:400;line-height:1.4}
+.history-set-extra p,.history-workout-note p{margin:4px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.history-set-extra .history-extra-label,.history-workout-note .history-extra-label{font-weight:750;color:var(--muted)}
+.history-technique-tag{background:#eef2ff;color:#344054;border-radius:6px;display:inline-block;padding:3px 6px;font-weight:700}
+.history-workout-note{font-size:12px;border-top:1px solid #eaecf0;padding:8px 12px}
+.history-missing-details{padding:10px 12px;color:var(--muted);font-size:13px;border-top:1px solid #eaecf0}
+@media(max-width:400px){
+ .exercise-history-table th,.exercise-history-table td{padding:8px 5px}
+ .exercise-history-table th:first-child,.exercise-history-table td:first-child{padding-left:9px}
+ .exercise-history-dialog .exercise-history-head{padding:13px}
+ .exercise-history-body{padding:8px}
+}
+
 </style>
 </head>
 <body>
 <header><div class="header-row"><button id="backBtn" class="nav-btn hidden" aria-label="Back">‹</button><div><h1>Fearless Lift Log</h1><div id="headerSub" class="sub">Know your history. Challenge yourself appropriately.</div></div><div class="header-spacer"></div><button id="topBtn" class="top-btn hidden" onclick="scrollToTop()">↑ Top</button></div></header>
 <main id="app"></main>
+<dialog class="exercise-history-dialog" id="exerciseHistoryDialog" aria-labelledby="exerciseHistoryTitle">
+ <div class="exercise-history-head"><div><h2 id="exerciseHistoryTitle">Exercise history</h2><div class="sub">Completed workouts only · newest first</div></div><button type="button" class="secondary small-btn exercise-history-close" onclick="closeExerciseHistory()" autofocus>Close</button></div>
+ <div class="exercise-history-body" id="exerciseHistoryBody"></div>
+</dialog>
 <div id="footer" class="footer hidden"></div>
 <input id="importInput" class="hidden" type="file" accept="application/json,.json" multiple>
 <!-- Load a fresh monthly program on each online launch. If offline, retry the browser-cached copy. -->
@@ -662,7 +708,7 @@ function exerciseHtml(id,exerciseIndex=0,stationNumber=1){
  if(ex.kind==='cardio') body=`<div class="field-grid three"><div class="field"><label>Speed</label><input inputmode="decimal" value="${esc(d.speed)}" onchange="updateValue('${id}',0,'speed',this.value)"></div><div class="field"><label>Distance</label><input inputmode="decimal" value="${esc(d.distance)}" onchange="updateValue('${id}',0,'distance',this.value)"></div><div class="field"><label>Difficulty</label><select onchange="updateValue('${id}',0,'difficulty',this.value)">${DIFFICULTIES.map(([v,l])=>`<option value="${v}" ${d.difficulty===v?'selected':''}>${l}</option>`).join('')}</select></div></div><label class="technique-focus"><input type="checkbox" ${d.techniqueFocus?'checked':''} onchange="updateValue('${id}',0,'techniqueFocus',this.checked)"><span>🎯 Technique Focus</span><span class="tf-note">intentional form / technique work</span></label><div class="field" style="margin-top:8px"><label>Notes</label><input value="${esc(d.notes)}" placeholder="Incline, intervals, most/all…" onchange="updateValue('${id}',0,'notes',this.value)"></div>`;
  else body=d.map((s,i)=>setHtml(id,ex,s,i)).join('')+`<div class="actions"><button onclick="addSet('${id}',true)">Repeat Previous Performance</button><button onclick="addSet('${id}',false)">Add Empty Set</button></div>`;
  const inc=ex.increment!=null?`<div class="increment-row">Weight +/− changes by <select onchange="setIncrement('${id}',this.value)">${INCREMENTS.map(v=>`<option value="${v}" ${currentIncrement(id)===v?'selected':''}>${v} lb</option>`).join('')}</select></div>`:'';
- return `<div class="exercise" style="--exercise-bg:${exerciseColor(exerciseIndex,stationNumber)}"><h3>${ex.name}</h3><div class="hint">${ex.target?`Target: ${ex.target}`:ex.label}${ex.note?` · ${ex.note}`:''}</div>${ex.cue?`<div class="cue"><strong>Coach cue:</strong> ${coachCueHtml(ex.cue)}</div>`:''}<div class="previous">${esc(lastExerciseSummary(id))}</div>${body}${inc}</div>`;
+ return `<div class="exercise" style="--exercise-bg:${exerciseColor(exerciseIndex,stationNumber)}">${exerciseHistoryTrigger(id,ex.name)}<div class="hint">${ex.target?`Target: ${ex.target}`:ex.label}${ex.note?` · ${ex.note}`:''}</div>${ex.cue?`<div class="cue"><strong>Coach cue:</strong> ${coachCueHtml(ex.cue)}</div>`:''}<div class="previous">${esc(lastExerciseSummary(id))}</div>${body}${inc}</div>`;
 }
 // Circuit inputs are an additive workout property; calculated per-exercise sets
 // remain the source for volume, history, backups and existing progress reports.
@@ -804,7 +850,7 @@ function circuitHtml(n,station,c){
  const fields=c.ids.map((id,i)=>{
   const ex=exerciseDefinition(id),e=c.entries[id],previous=circuitPrevious(id);
   const weight=ex.kind==='weight'?`<div class="field"><label for="circuit-${n}-${id}-weight">${esc(ex.label||'Weight')} (lb)</label><div class="stepper circuit-weight-stepper"><button type="button" aria-label="Decrease ${esc(ex.name)} weight" onclick="stepCircuitWeight(${n},'${id}',-1)">−</button><input id="circuit-${n}-${id}-weight" data-circuit-weight="${id}" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" value="${esc(e.weight)}" onchange="changeCircuitEntry(${n},'${id}','weight',this.value,this)"><button type="button" aria-label="Increase ${esc(ex.name)} weight" onclick="stepCircuitWeight(${n},'${id}',1)">+</button></div></div>`:'';
-  return `<div class="exercise circuit-exercise" style="--exercise-bg:${exerciseColor(i,n)}"><h3>${esc(ex.name)}</h3>${previous?`<div class="hint">${esc(previous)}</div>`:''}${ex.cue?`<div class="cue"><strong>Coach cue:</strong> ${coachCueHtml(ex.cue)}</div>`:''}<div class="circuit-input-grid"><div class="field"><label for="circuit-${n}-${id}-reps">Reps per round</label><input id="circuit-${n}-${id}-reps" type="number" min="1" max="999" step="1" inputmode="numeric" value="${e.repsPerRound}" onchange="changeCircuitEntry(${n},'${id}','repsPerRound',this.value,this)"></div>${weight}<div class="field"><label for="circuit-${n}-${id}-difficulty">Difficulty</label><select id="circuit-${n}-${id}-difficulty" onchange="changeCircuitEntry(${n},'${id}','difficulty',this.value)">${DIFFICULTIES.map(([v,l])=>`<option value="${v}" ${e.difficulty===v?'selected':''}>${l}</option>`).join('')}</select></div></div><details class="circuit-details"${e.techniqueFocus||e.setup?' open':''}><summary>Technique / setup (optional)</summary><label class="technique-focus"><input type="checkbox" ${e.techniqueFocus?'checked':''} onchange="changeCircuitEntry(${n},'${id}','techniqueFocus',this.checked)"><span>🎯 Technique Focus</span></label><div class="setup-field"><textarea aria-label="${esc(ex.name)} setup notes" placeholder="Technique, tempo, form notes…" onchange="changeCircuitEntry(${n},'${id}','setup',this.value)">${esc(e.setup)}</textarea></div></details></div>`;
+  return `<div class="exercise circuit-exercise" style="--exercise-bg:${exerciseColor(i,n)}">${exerciseHistoryTrigger(id,ex.name)}${previous?`<div class="hint">${esc(previous)}</div>`:''}${ex.cue?`<div class="cue"><strong>Coach cue:</strong> ${coachCueHtml(ex.cue)}</div>`:''}<div class="circuit-input-grid"><div class="field"><label for="circuit-${n}-${id}-reps">Reps per round</label><input id="circuit-${n}-${id}-reps" type="number" min="1" max="999" step="1" inputmode="numeric" value="${e.repsPerRound}" onchange="changeCircuitEntry(${n},'${id}','repsPerRound',this.value,this)"></div>${weight}<div class="field"><label for="circuit-${n}-${id}-difficulty">Difficulty</label><select id="circuit-${n}-${id}-difficulty" onchange="changeCircuitEntry(${n},'${id}','difficulty',this.value)">${DIFFICULTIES.map(([v,l])=>`<option value="${v}" ${e.difficulty===v?'selected':''}>${l}</option>`).join('')}</select></div></div><details class="circuit-details"${e.techniqueFocus||e.setup?' open':''}><summary>Technique / setup (optional)</summary><label class="technique-focus"><input type="checkbox" ${e.techniqueFocus?'checked':''} onchange="changeCircuitEntry(${n},'${id}','techniqueFocus',this.checked)"><span>🎯 Technique Focus</span></label><div class="setup-field"><textarea aria-label="${esc(ex.name)} setup notes" placeholder="Technique, tempo, form notes…" onchange="changeCircuitEntry(${n},'${id}','setup',this.value)">${esc(e.setup)}</textarea></div></details></div>`;
  }).join('');
  const partial=c.ids.map(id=>`<div class="circuit-partial-row"><label for="circuit-${n}-${id}-partial"><strong>${esc(exerciseDefinition(id).name)}</strong><span>Reps completed in next round</span></label><input id="circuit-${n}-${id}-partial" data-circuit-partial="${id}" type="number" min="0" max="${c.entries[id].repsPerRound}" step="1" inputmode="numeric" value="${c.entries[id].partial}" onchange="changeCircuitEntry(${n},'${id}','partial',this.value,this)"></div>`).join('');
  return `<div class="circuit-log" id="circuit-${n}"><div class="circuit-heading"><strong>Circuit / AMRAP</strong><span class="badge">${esc(circuitPlanLabel(c,w))}</span></div><div class="sub">Enter loads and reps once. Use the same settings for each round.</div>${fields}<div class="circuit-counter"><label for="circuit-${n}-rounds">Completed rounds</label><div class="stepper"><button type="button" aria-label="Subtract completed round" onclick="stepCircuitRounds(${n},-1)">−</button><input id="circuit-${n}-rounds" data-circuit-rounds type="number" min="0" max="100" step="1" inputmode="numeric" value="${counts.rounds}" onchange="changeCircuitRounds(${n},this.value)"><button type="button" aria-label="Add completed round" onclick="stepCircuitRounds(${n},1)">+</button></div></div><div class="circuit-partial"><strong>Unfinished final round</strong><div class="sub">Enter only extra reps after your completed rounds.</div>${partial}</div><div class="circuit-score" aria-live="polite"><div><div class="sub">Total completed</div><strong data-circuit-breakdown>${counts.rounds} full round${counts.rounds===1?'':'s'}${counts.extra?' + '+counts.extra+' extra reps':''}</strong></div><strong data-circuit-score>${counts.total.toLocaleString()} reps</strong></div><button class="secondary small-btn circuit-switch" onclick="useIndividualCircuitSets(${n})">Use individual sets instead</button><div class="hint">For changes in weight or target reps between rounds.</div></div>`;
@@ -892,7 +938,126 @@ function filterExerciseIndex(){
 }
 function renderExerciseIndex(){
  const rows=exerciseIndexRows();
- return `<section class="card pad"><strong>Exercise Index</strong><div class="sub">Built automatically from your workout history.</div><div class="field" style="margin:12px 0"><label for="exerciseIndexSearch">Search exercises</label><input id="exerciseIndexSearch" type="search" placeholder="e.g. back squat or deadlift" oninput="filterExerciseIndex()" autocomplete="off"></div><div id="exerciseIndexCount" class="match-count" aria-live="polite">${rows.length} exercises</div>${rows.map(r=>`<div class="history-item" data-exercise-search="${esc(normalizeExerciseIdentity([...r.terms,r.category].join(' ')))}"><div class="history-title">${esc(r.name)}</div><div class="history-meta">${esc(r.category)} · ${r.workouts} workout${r.workouts===1?'':'s'} · ${esc(r.first)} to ${esc(r.last)}</div>${r.best?`<div class="sub" style="margin-top:5px">Best recorded weight: ${r.best} lb${r.repsAtBest?` × ${r.repsAtBest}`:''}${r.bestDate?` · ${esc(formatHistoryDate(r.bestDate))}`:''}</div>`:''}</div>`).join('')}<p id="exerciseIndexEmpty" class="sub" ${rows.length?'hidden':''}>The index will populate as workouts are imported or completed.</p></section>`;
+ return `<section class="card pad"><strong>Exercise Index</strong><div class="sub">Tap an exercise to see all recorded performances.</div><div class="field" style="margin:12px 0"><label for="exerciseIndexSearch">Search exercises</label><input id="exerciseIndexSearch" type="search" placeholder="e.g. back squat or deadlift" oninput="filterExerciseIndex()" autocomplete="off"></div><div id="exerciseIndexCount" class="match-count" aria-live="polite">${rows.length} exercises</div>${rows.map(r=>`<div class="history-item" data-exercise-search="${esc(normalizeExerciseIdentity([...r.terms,r.category].join(' ')))}"><button type="button" class="exercise-index-open" data-history-key="${esc(r.key)}" data-history-name="${esc(r.name)}" onclick="openExerciseHistory(this.dataset.historyKey,this.dataset.historyName)" aria-label="View ${esc(r.name)} history"><span class="exercise-index-title"><span class="history-title">${esc(r.name)}</span><span class="exercise-index-chevron" aria-hidden="true">›</span></span><span class="history-meta" style="display:block">${esc(r.category)} · ${r.workouts} workout${r.workouts===1?'':'s'} · ${esc(r.first)} to ${esc(r.last)}</span>${r.best?`<span class="sub" style="display:block;margin-top:5px">Best recorded weight: ${r.best} lb${r.repsAtBest?` × ${r.repsAtBest}`:''}${r.bestDate?` · ${esc(formatHistoryDate(r.bestDate))}`:''}</span>`:''}</button></div>`).join('')}<p id="exerciseIndexEmpty" class="sub" ${rows.length?'hidden':''}>The index will populate as workouts are imported or completed.</p></section>`;
+}
+
+// A read-only view of the original saved set entries. Resolve known movement aliases
+// with the same identity rules as the Exercise Index; never alter historical data.
+function exerciseHistorySessions(key,options={}){
+ const sessions=[];
+ for(const w of [...(db.history||[])].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))){
+  if(options.excludeId&&w.id===options.excludeId)continue;
+  if(options.throughDate&&String(w.date||'')>options.throughDate)continue;
+  const matching=Object.entries(w.data||{}).filter(([id])=>reportResolvedIdentity(w,id).key===key);
+  if(!matching.length)continue;
+  const rows=[],seen=new Set();
+  for(const [id,data] of matching){
+   if(!hasExerciseData(data))continue;
+   // Exact duplicate alias payloads are displayed once; repeated identical sets
+   // inside a single saved payload are kept, as they are separate performances.
+   const signature=JSON.stringify(data);
+   if(seen.has(signature))continue;seen.add(signature);
+   const sets=Array.isArray(data)?data:[data];
+   for(const set of sets)if(set&&hasLoggedValue(set))rows.push({id,set,activity:!Array.isArray(data)});
+  }
+  sessions.push({workout:w,rows});
+ }
+ return sessions;
+}
+function historyFieldPresent(value){
+ return value!=null&&(Array.isArray(value)?value.some(historyFieldPresent):typeof value==='boolean'?value:String(value).trim()!=='');
+}
+function historyValue(value){
+ if(Array.isArray(value))return value.map(historyValue).join(' + ');
+ if(value&&typeof value==='object')return JSON.stringify(value);
+ return String(value??'').trim();
+}
+function historyWeight(value){
+ const raw=historyValue(value);
+ return raw!==''&&Number.isFinite(Number(raw))?`${raw} lb`:raw;
+}
+function historySetLoad(s){
+ const parts=[];
+ if(historyFieldPresent(s.weight))parts.push(historyWeight(s.weight));
+ if(historyFieldPresent(s.weight1)||historyFieldPresent(s.weight2))parts.push([s.weight1,s.weight2].filter(historyFieldPresent).map(historyWeight).join(' → '));
+ if(historyFieldPresent(s.farmerWeight))parts.push(`Farmer: ${historyWeight(s.farmerWeight)}`);
+ if(historyFieldPresent(s.overheadWeight))parts.push(`Overhead: ${historyWeight(s.overheadWeight)}`);
+ if(historyFieldPresent(s.farmer_weight))parts.push(`Farmer: ${historyWeight(s.farmer_weight)}`);
+ if(historyFieldPresent(s.waiter_weight))parts.push(`Waiter: ${historyWeight(s.waiter_weight)}`);
+ if(historyFieldPresent(s.band))parts.push(`Band: ${historyValue(s.band)}`);
+ if(historyFieldPresent(s.bands))parts.push(`Bands: ${historyValue(s.bands)}`);
+ return parts.join(' · ');
+}
+const HISTORY_EXTRA_LABELS={variation:'Variation',boxHeight:'Box height (in)',height:'Height',hookHeight:'Hook height',seconds:'Time (sec)',time:'Time',holdSeconds:'Hold (sec)',speed:'Speed',distance:'Distance',setup:'Technique / setup',notes:'Notes'};
+const HISTORY_MAIN_FIELDS=new Set(['weight','weight1','weight2','farmerWeight','overheadWeight','farmer_weight','waiter_weight','band','bands','reps','fullReps','kneeReps','difficulty','techniqueFocus']);
+function historyDifficulty(value){
+ const raw=historyValue(value);
+ return DIFFICULTIES.find(([v])=>v&&v===raw)?.[1]||raw;
+}
+function historySetReps(s){
+ const parts=[];
+ if(historyFieldPresent(s.reps))parts.push(historyValue(s.reps));
+ if(historyFieldPresent(s.fullReps))parts.push(`${historyValue(s.fullReps)} full`);
+ if(historyFieldPresent(s.kneeReps))parts.push(`${historyValue(s.kneeReps)} knee`);
+ return parts.join(' · ');
+}
+function historyExtraRows(s){
+ const parts=[];
+ if(s.techniqueFocus)parts.push('<p><span class="history-technique-tag">🎯 Technique focus</span></p>');
+ for(const [key,value] of Object.entries(s)){
+  if(HISTORY_MAIN_FIELDS.has(key)||!historyFieldPresent(value))continue;
+  const label=HISTORY_EXTRA_LABELS[key]||key.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase());
+  parts.push(`<p><span class="history-extra-label">${esc(label)}:</span> ${esc(historyValue(value))}</p>`);
+ }
+ return parts.join('');
+}
+function historyBestSet(sessions){
+ let best=null;
+ for(const {workout,rows} of sessions)for(const row of rows){
+  const s=row.set;
+  // Match the index's current meaning of best recorded weight; never add together
+  // separate dumbbells or paired carries to manufacture a different PR.
+  const weight=exerciseDefinition(row.id).kind==='drop'?Math.max(0,Number(s.weight1)||0,Number(s.weight2)||0):Number(s.weight)||0,reps=Number(s.reps)||0;
+  if(weight>0&&(!best||weight>best.weight||(weight===best.weight&&reps>best.reps)))best={weight,reps,date:workout.date,id:workout.id};
+ }
+ return best;
+}
+function exerciseHistoryDetailsHtml(sessions){
+ const populated=sessions.filter(s=>s.rows.length),best=historyBestSet(sessions),count=populated.reduce((n,s)=>n+s.rows.length,0);
+ const overview=`<div class="exercise-history-overview"><div><span class="sub">Recorded workouts</span><strong>${populated.length}</strong></div><div><span class="sub">Saved sets / entries</span><strong>${count}</strong></div>${best?`<div><span class="sub">Best recorded weight</span><strong>${best.weight} lb${best.reps?` × ${best.reps}`:''}</strong><span class="sub">${esc(formatHistoryDate(best.date))}</span></div>`:''}</div>`;
+ if(!sessions.length)return overview+'<p class="sub">No completed workouts recorded for this exercise yet.</p>';
+ return overview+sessions.map(({workout:w,rows})=>{
+  const badge=best&&w.id===best.id?'<span class="badge done">Personal best</span>':populated[0]?.workout===w?'<span class="badge">Most recent</span>':'';
+  const header=`<div class="exercise-history-session-title"><div><h3>${esc(formatHistoryDate(w.date))}</h3><div class="sub">${esc([w.day,w.title].filter(Boolean).join(' · '))}</div></div>${badge}</div>`;
+  const table=rows.length?`<table class="exercise-history-table" aria-label="Sets for ${esc(formatHistoryDate(w.date))}"><thead><tr><th scope="col">Set</th><th scope="col">Weight / load</th><th scope="col">Reps</th><th scope="col">Difficulty</th></tr></thead><tbody>${rows.map(({set:s,activity},i)=>{
+   const extra=historyExtraRows(s);
+   return `<tr class="history-set-main"><th scope="row">${activity?'Entry':i+1}</th><td>${esc(historySetLoad(s)||'—')}</td><td>${esc(historySetReps(s)||'—')}</td><td>${esc(historyFieldPresent(s.difficulty)?historyDifficulty(s.difficulty):'—')}</td></tr>${extra?`<tr class="history-set-extra"><td colspan="4">${extra}</td></tr>`:''}`;
+  }).join('')}</tbody></table>`:'<div class="history-missing-details">No set details saved for this workout. The exercise may have been skipped or its data may be missing.</div>';
+  const note=historyFieldPresent(w.notes)?`<div class="history-workout-note"><p><span class="history-extra-label">Workout notes:</span> ${esc(historyValue(w.notes))}</p></div>`:'';
+  return `<section class="exercise-history-session">${header}${table}${note}</section>`;
+ }).join('');
+}
+function exerciseHistoryTrigger(id,name){
+ return `<h3><button type="button" class="exercise-history-trigger" data-exercise-id="${esc(id)}" onclick="openWorkoutExerciseHistory(this.dataset.exerciseId)" aria-label="View ${esc(name)} history"><span>${esc(name)}</span><span class="history-link-label" aria-hidden="true">History ›</span></button></h3>`;
+}
+function openWorkoutExerciseHistory(id){
+ const w=view.workout;if(!w)return;
+ const resolved=reportResolvedIdentity(w,id);
+ openExerciseHistory(resolved.key,resolved.name,{excludeId:w.id,throughDate:w.date});
+}
+function openExerciseHistory(key,name,options={}){
+ const dialog=document.getElementById('exerciseHistoryDialog'),content=document.getElementById('exerciseHistoryBody'),title=document.getElementById('exerciseHistoryTitle');
+ if(!dialog||!content||!title)return;
+ title.textContent=name||'Exercise history';
+ content.innerHTML=exerciseHistoryDetailsHtml(exerciseHistorySessions(key,options));
+ // This is deliberately independent of render(): no draft or completed workout
+ // is saved, and the underlying index filter, scroll and workout inputs stay put.
+ if(!dialog.open)dialog.showModal();
+ content.scrollTop=0;
+}
+function closeExerciseHistory(){
+ const dialog=document.getElementById('exerciseHistoryDialog');
+ if(dialog?.open)dialog.close();
 }
 
 const LONG_BAND_STRENGTH={Green:1,Blue:2,Orange:3,Red:4,Purple:5};
