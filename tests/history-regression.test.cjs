@@ -16,7 +16,7 @@ function launch(initial={}){
  const storage=new Map([[dbKey,JSON.stringify(initial)],['fearlessLiftLog_v02_migrated','1']]);
  return start(storage);
 }
-function start(storage){
+function start(storage,removeMonthlyExercises=[]){
  const elements=new Map();
  const document={
   addEventListener(){},
@@ -25,6 +25,7 @@ function start(storage){
  };
  const ctx=vm.createContext({window:{addEventListener(){}},document,navigator:{},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},console,alert(){},confirm(){return true},requestAnimationFrame(){}});
  vm.runInContext(program,ctx);
+ for(const id of removeMonthlyExercises)vm.runInContext('delete window.FEARLESS_PROGRAM.exercises['+JSON.stringify(id)+']',ctx);
  vm.runInContext(app,ctx);
  const run=code=>vm.runInContext(code,ctx);
  const json=code=>JSON.parse(run('JSON.stringify('+code+')'));
@@ -188,6 +189,57 @@ test('detailed history retains bands, drop weights, carries, times, technique an
  assert.match(html,/Speed:<\/span> 3.5/);
  assert.match(html,/Notes:<\/span> Incline/);
  assert.match(html,/E\/M/);
+});
+
+test('current programming has no barbell entries in dumbbell stations and counts paired dumbbells',()=>{
+ const a=launch();
+ const rows=a.json('Object.entries(programs).flatMap(([day,p])=>[3,4].flatMap(station=>(p.stations[station]?.exercises||[]).map(id=>({day,station,id,ex:exerciseDefinition(id)}))))');
+ for(const {day,station,id,ex} of rows){
+  const context=`${day} station ${station}: ${id}`;
+  assert.doesNotMatch(`${ex.name} ${ex.equipment}`,/\bbarbell\b|\bBB\b/i,context);
+  // Single-implement goblet/overhead lifts, free bodyweight/bands, kettlebells,
+  // custom carry and loading-variation forms are not two-dumbbell weight sets.
+  if(['weight','weightBox'].includes(ex.kind)&&/\bdumbbells\b/i.test(ex.equipment)&&!/(?:one|single) dumbbell/i.test(ex.label)){
+   assert.equal(ex.multiplier,2,context);
+   assert.match(ex.label,/each hand/i,context);
+  }
+ }
+});
+
+test('paired close-grip bench and squat-to-press plus total lunges count both dumbbells exactly once',()=>{
+ const a=launch();
+ assert.equal(a.run('exerciseDefinition("close_grip_bench_press").multiplier'),2);
+ assert.equal(a.run('exerciseDefinition("squat_to_press").multiplier'),2);
+ assert.equal(a.run('sideMultiplier(exerciseDefinition("walking_lunges"))'),1);
+ assert.equal(a.run('totalVolume({data:{close_grip_bench_press:[{weight:20,reps:7},{weight:30,reps:6}]}})'),640);
+ assert.equal(a.run('totalVolume({data:{walking_lunges:[{weight:15,reps:20}]}})'),600);
+ assert.equal(a.run('totalVolume({data:{squat_to_press:[{weight:20,reps:6}]}})'),240);
+ assert.equal(a.run('totalVolume({data:{goblet_squat:[{weight:20,reps:6}]}})'),120);
+ a.run('view.workout=newWorkout("Thursday");view.day="Thursday";view.screen="workout"');
+ assert.match(a.run('exerciseHtml("walking_lunges")'),/20 total \(10 down \+ 10 back\)/);
+ assert.match(a.run('exerciseHtml("walking_lunges")'),/Reps \(total lunges\)/);
+ assert.match(a.run('exerciseHtml("close_grip_bench_press")'),/Weight \(each hand\)/);
+});
+
+test('corrected weight definitions persist outside the current monthly programming',()=>{
+ const ids=['close_grip_bench_press','walking_lunges','squat_to_press'];
+ const a=start(new Map([[dbKey,JSON.stringify({history:[]})],['fearlessLiftLog_v02_migrated','1']]),ids);
+ for(const id of ids){
+  assert.equal(a.run(`exerciseDefinition(${JSON.stringify(id)}).multiplier`),2);
+  assert.match(a.run(`exerciseDefinition(${JSON.stringify(id)}).label`),/each hand/i);
+ }
+ assert.equal(a.run('sideMultiplier(exerciseDefinition("walking_lunges"))'),1);
+});
+
+test('replaying a past workout recalculates its displayed volume without changing saved reps, weights, or summary',()=>{
+ const w=workout('a','2026-12-05',{close_grip_bench_press:[set(20,6)],walking_lunges:[set(15,10)],squat_to_press:[set(20,5)]});
+ w.finishSummary={volume:620,sets:3,exercises:3,duration:10,highlights:['Completed'],edited:false};
+ const a=launch({history:[w]});const before=a.storage.get(dbKey);
+ a.run('replayLastFinish()');
+ assert.equal(a.run('view.summary.volume'),740);
+ assert.match(a.document.getElementById('app').innerHTML,/740 pounds/);
+ assert.deepEqual(a.json('db.history'),[w]);
+ assert.equal(a.storage.get(dbKey),before);
 });
 
 if(process.env.FEARLESS_LOCAL_BACKUP){
