@@ -204,16 +204,17 @@ document.addEventListener('visibilitychange',()=>{
 
 function normalizeExerciseName(value){return String(value||'').trim().toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim()}
 function slugExerciseName(value){return normalizeExerciseName(value).replace(/\s+/g,'_')||`exercise_${uid()}`}
-function allExerciseDefinitions(){return {...exercises,...(db?.exerciseLibrary||{})}}
+function allExerciseDefinitions(){return {...(db?.exerciseLibrary||{}),...exercises}}
 function rebuildExerciseLookup(){
  const defs=allExerciseDefinitions();
  return Object.fromEntries(Object.entries(defs).flatMap(([id,ex])=>[[normalizeExerciseName(ex.name),id],[normalizeExerciseName(id),id]]));
 }
 function canonicalExerciseId(value){
  const raw=String(value||'').trim();
+ if(Object.hasOwn(EXERCISE_ALIASES,raw))return EXERCISE_ALIASES[raw];
+ if(Object.hasOwn(exercises,raw)||Object.hasOwn(db.exerciseLibrary||{},raw))return raw;
  const lower=raw.toLowerCase();
- const lookup=rebuildExerciseLookup();
- return EXERCISE_ALIASES[raw]||HISTORICAL_NAME_ALIASES[lower]||lookup[normalizeExerciseName(raw)]||slugExerciseName(raw);
+ return HISTORICAL_NAME_ALIASES[lower]||rebuildExerciseLookup()[normalizeExerciseName(raw)]||slugExerciseName(raw);
 }
 function genericExerciseDefinition(id,name=id){
  return {name:String(name||id).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),kind:'weight',label:'Weight / resistance',increment:2.5,multiplier:1,category:'Historical',equipment:'Varies',historical:true};
@@ -224,35 +225,43 @@ function ensureExerciseDefinition(id,definition){
  if(!db.exerciseLibrary[id])db.exerciseLibrary[id]={...genericExerciseDefinition(id,definition?.name||id),...(definition||{})};
  return db.exerciseLibrary[id];
 }
-function exerciseDefinition(id){return exercises[id]||db.exerciseLibrary?.[id]||ensureExerciseDefinition(id)}
+function exerciseDefinition(id){
+ if(exercises[id]||db.exerciseLibrary?.[id])return exercises[id]||db.exerciseLibrary[id];
+ const canonical=canonicalExerciseId(id);
+ return exercises[canonical]||db.exerciseLibrary?.[canonical]||ensureExerciseDefinition(id);
+}
+// Preserve existing history keys. Exercise names/aliases are resolved when reading
+// history, not by rewriting the saved workouts every time a screen renders.
+function mergeExerciseData(oldData,newData){
+ if(oldData===undefined)return newData;
+ if(newData===undefined)return oldData;
+ if(!hasExerciseData(oldData))return hasExerciseData(newData)?newData:oldData;
+ if(!hasExerciseData(newData))return oldData;
+ if(JSON.stringify(oldData)===JSON.stringify(newData))return oldData;
+ if(Array.isArray(oldData)&&Array.isArray(newData))return [...oldData,...newData];
+ return undefined; // Incompatible populated values: caller must retain both keys.
+}
 function remapExerciseData(data,sourceLibrary={}){
  const out={};
  for(const [rawId,value] of Object.entries(data||{})){
   const sourceDef=sourceLibrary[rawId]||sourceLibrary[canonicalExerciseId(rawId)]||null;
-  const id=canonicalExerciseId(sourceDef?.name||rawId);
+  // Prefer an explicit saved exercise ID; names can change between program months.
+  const id=canonicalExerciseId(rawId);
   ensureExerciseDefinition(id,sourceDef||{name:rawId});
-  out[id]=value;
+  const merged=mergeExerciseData(out[id],value);
+  if(merged!==undefined){out[id]=merged;continue}
+  // Preserve an incompatible collision under a distinct key rather than dropping data.
+  let preserved=rawId===id||Object.hasOwn(out,rawId)?id+'_imported':rawId;
+  while(Object.hasOwn(out,preserved))preserved+='_2';
+  ensureExerciseDefinition(preserved,sourceDef||exerciseDefinition(id));
+  out[preserved]=value;
  }
  return out;
 }
 
-function migrateDatabaseToV14(){
- if(db.version==='15')return;
- const unifyBackSquat=data=>{
-  const mapped=remapExerciseData(data);
-  if(mapped.back_squat&&!mapped.barbell_back_squat)mapped.barbell_back_squat=mapped.back_squat;
-  delete mapped.back_squat;
-  return mapped;
- };
- db.history=(db.history||[]).map(w=>({...w,version:'16',data:unifyBackSquat(w.data)}));
- db.drafts=Object.fromEntries(Object.entries(db.drafts||{}).map(([day,w])=>[day,{...w,version:'16',data:unifyBackSquat(w.data)}]));
- db.increments=Object.fromEntries(Object.entries(db.increments||{}).map(([id,v])=>[id==='back_squat'?'barbell_back_squat':canonicalExerciseId(id),Number(v)]).filter(([id,v])=>exerciseDefinition(id)&&Number.isFinite(v)&&v>0));
- db.exerciseLibrary=db.exerciseLibrary||{};db.version='15.1';saveDb();
-}
-
 function blankDb(){return {version:'16' ,program:'August 2026',history:[],drafts:{},increments:{},exerciseLibrary:{},lastBackupAt:null,lastBackupWorkoutId:null}}
 function loadDb(){try{return {...blankDb(),...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')}}catch{return blankDb()}}
-function saveDb(){exerciseHistoryIndexCache=null;localStorage.setItem(STORAGE_KEY,JSON.stringify(db))}
+function saveDb(){exerciseHistoryIndexCache=null;exerciseHistoryKeyCache.clear();localStorage.setItem(STORAGE_KEY,JSON.stringify(db))}
 function esc(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
 function today(){return new Date().toISOString().slice(0,10)}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
@@ -305,12 +314,12 @@ function defaultData(ex){
  if(ex.kind==='drop') return [{weight1:'',weight2:'',reps:'',difficulty:'',setup:'',techniqueFocus:false}];
  return [{weight:'',reps:'',difficulty:'',setup:'',techniqueFocus:false}];
 }
-function currentIncrement(id){return Number(db.increments[id]??exerciseDefinition(id).increment??2.5)}
+function currentIncrement(id){const legacy=id==='back_squat'?'barbell_back_squat':id==='barbell_back_squat'?'back_squat':null;return Number(db.increments[id]??(legacy?db.increments[legacy]:undefined)??exerciseDefinition(id).increment??2.5)}
 function setIncrement(id,v){db.increments[id]=Number(v);saveDb();render()}
 function lastWorkout(day){return [...db.history].filter(h=>h.day===day).sort((a,b)=>(b.finishedAt||b.date).localeCompare(a.finishedAt||a.date))[0]}
 const EXERCISE_HISTORY_GROUPS=[
  ['barbell_back_squat','back_squat'],
- ['deadlift','barbell_deadlift','conventional_deadlift'],
+ ['barbell_deadlift','conventional_deadlift'],
  ['barbell_bench_press','bench'],
  ['overhead_tricep_extension','tricep'],
  ['walking_lunges','lunges']
@@ -339,33 +348,40 @@ function historicalExerciseKey(id){
  const canonical=canonicalExerciseId(raw);
  let representative=canonical;
  for(const group of EXERCISE_HISTORY_GROUPS){
-  const canonicalGroup=group.map(value=>canonicalExerciseId(value));
-  if(group.includes(raw)||group.includes(canonical)||canonicalGroup.includes(canonical)){
-   representative=canonicalExerciseId(group[0]);
+  if(group.includes(raw)||group.includes(canonical)){
+   representative=group[0];
    break;
   }
  }
  const def=allExerciseDefinitions()[representative]||allExerciseDefinitions()[canonical];
- const key=normalizeExerciseIdentity(def?.name||representative||canonical||raw);
+ const key=representative==='barbell_back_squat'?'barbell back squat':representative==='barbell_deadlift'?'barbell deadlift':normalizeExerciseIdentity(def?.name||representative||raw);
  exerciseHistoryKeyCache.set(raw,key);
- exerciseHistoryKeyCache.set(canonical,key);
  return key;
 }
 function buildExerciseHistoryIndex(){
  if(exerciseHistoryIndexCache)return exerciseHistoryIndexCache;
  const index=new Map();
- const rows=[...db.history].sort((a,b)=>String(b.finishedAt||b.date||'').localeCompare(String(a.finishedAt||a.date||'')));
+ // Actual workout date is primary; import/edit timestamps must not hide a newer performance.
+ const rows=[...db.history].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')));
  for(const workout of rows){
-  for(const exerciseId of Object.keys(workout.data||{})){
-   const key=historicalExerciseKey(exerciseId);
-   if(key&&!index.has(key))index.set(key,{workout,exerciseId});
+  for(const [exerciseId,data] of Object.entries(workout.data||{})){
+   if(!hasExerciseData(data))continue;
+   const key=reportResolvedIdentity(workout,exerciseId).key;
+   if(!key)continue;
+   const existing=index.get(key);
+   if(!existing)index.set(key,{workout,exerciseId,data});
+   else if(existing.workout===workout){
+    const merged=mergeExerciseData(existing.data,data);
+    if(merged!==undefined)existing.data=merged;
+   }
   }
  }
  exerciseHistoryIndexCache=index;
  return index;
 }
 function mostRecentExerciseRecord(id){
- return buildExerciseHistoryIndex().get(historicalExerciseKey(id))||null;
+ const key=view.workout?reportResolvedIdentity(view.workout,id).key:historicalExerciseKey(id);
+ return buildExerciseHistoryIndex().get(key)||null;
 }
 function formatHistoryDate(value){
  if(!value)return 'unknown date';
@@ -374,10 +390,10 @@ function formatHistoryDate(value){
 }
 function lastExerciseSummary(id){
  const record=mostRecentExerciseRecord(id); if(!record) return 'No prior workout recorded yet.';
- const h=record.workout,ex=exerciseDefinition(id),d=h.data[record.exerciseId],date=formatHistoryDate(h.date);
+ const h=record.workout,ex=exerciseDefinition(id),d=record.data,date=formatHistoryDate(h.date);
  if(ex.kind==='cardio') return `Last performed ${date}: speed ${d?.speed||'—'}${d?.distance?` · distance ${d.distance}`:''}${d?.techniqueFocus?' · 🎯 Technique focus':''}${d?.setup?` · ${d.setup}`:''}`;
  if(!Array.isArray(d)) return `Last performed ${date}: prior data available.`;
- const parts=[...d].reverse().map(s=>{
+ const parts=d.filter(hasLoggedValue).reverse().map(s=>{
   let main='';
   if(ex.kind==='sitLoad') main=`${s.variation||'Modification not listed'} · box ${s.boxHeight||'—'} in · ${s.weight||'0'} lb · ${s.reps||'—'} reps`;
   else if(ex.kind==='hangingKnee'||ex.kind==='dropCatchPushup')main=`${s.variation||'Modification not listed'} · ${s.reps||'—'} reps${s.boxHeight?` · box ${s.boxHeight} in`:''}${s.bands?.length?` · ${s.bands.join(' + ')}`:''}`;
@@ -405,11 +421,21 @@ function lastExerciseSummary(id){
 }
 
 function goHome(){saveDraft();releaseWakeLock();view={screen:'home',day:null,workout:null,summary:null,editingId:null};render()}
-function repairWorkoutForProgram(workout,day){
+function repairWorkoutForProgram(workout,day,editing=false){
  const w=workout||newWorkout(day);
- w.day=day;w.title=programs[day].title;w.program=programs[day].month||w.program||'August 2026';
+ w.day=day;if(!editing){w.title=programs[day].title;w.program=programs[day].month||w.program||'August 2026'}
  w.data=w.data||{};w.completed=w.completed||{};w.stationOrder=Array.isArray(w.stationOrder)?w.stationOrder:[];if(w.includeInProgressReports===undefined)w.includeInProgressReports=true;
- for(const id of Object.values(programs[day].stations).flatMap(st=>st.exercises)){
+ const activeIds=Object.values(programs[day].stations).flatMap(st=>st.exercises);
+ for(const id of activeIds){
+  // A prior render could leave a recovered alias beside a fresh blank squat entry.
+  // Restore it only when working on this workout; never rewrite completed history on launch.
+  if(['back_squat','barbell_back_squat'].includes(id)){
+   for(const alias of ['barbell_back_squat','back_squat','backSquat']){
+    if(alias===id||activeIds.includes(alias)||!Object.hasOwn(w.data,alias))continue;
+    const merged=mergeExerciseData(w.data[alias],w.data[id]);
+    if(merged!==undefined){w.data[id]=merged;delete w.data[alias]}
+   }
+  }
   if(w.data[id]===undefined)w.data[id]=defaultData(exerciseDefinition(id));
  }
  return w;
@@ -425,7 +451,7 @@ function replayLastFinish(){
  view={screen:'summary',day:w.day,workout:w,summary,editingId:null};
  render();
 }
-function editWorkout(id){const original=db.history.find(w=>w.id===id);if(!original)return;const workout=repairWorkoutForProgram(JSON.parse(JSON.stringify(original)),original.day);view={screen:'workout',day:original.day,workout,summary:null,editingId:id};requestWakeLock();render()}
+function editWorkout(id){const original=db.history.find(w=>w.id===id);if(!original)return;const workout=repairWorkoutForProgram(JSON.parse(JSON.stringify(original)),original.day,true);view={screen:'workout',day:original.day,workout,summary:null,editingId:id};requestWakeLock();render()}
 function cancelEdit(){releaseWakeLock();openHistory()}
 function saveDraft(){if(view.workout&&!view.workout.finishedAt){db.drafts[view.day]=view.workout;saveDb()}}
 function stationNumbers(day=view.day){return Object.keys(programs[day].stations).map(Number).sort((a,b)=>a-b)}
@@ -473,23 +499,34 @@ function totalVolume(w){
  }
  return Math.round(total);
 }
-function hasLoggedValue(obj){return Object.values(obj||{}).some(v=>typeof v==='boolean'?v:String(v).trim()!=='')}
+function hasLoggedValue(obj){return Object.values(obj||{}).some(v=>v!=null&&(typeof v==='boolean'?v:Array.isArray(v)?v.some(x=>x!=null&&String(x).trim()!==''):String(v).trim()!==''))}
+function hasExerciseData(data){return Array.isArray(data)?data.some(hasLoggedValue):!!data&&hasLoggedValue(data)}
 function countSets(w){let n=0;for(const [id,d] of Object.entries(w.data)){const ex=exerciseDefinition(id);if(Array.isArray(d))n+=d.filter(s=>hasLoggedValue(s)).length;else if(exerciseDefinition(id)?.kind==='cardio'&&hasLoggedValue(d))n++}return n}
 function countExercises(w){let n=0;for(const d of Object.values(w.data)){if(Array.isArray(d)){if(d.some(s=>hasLoggedValue(s)))n++}else if(hasLoggedValue(d))n++}return n}
 function durationMinutes(w){if(!w.startedAt||!w.finishedAt)return null;return Math.max(1,Math.round((new Date(w.finishedAt)-new Date(w.startedAt))/60000))}
 function exerciseMax(id,w){const ex=exerciseDefinition(id),d=w?.data?.[id];if(!ex||!Array.isArray(d))return 0;if(ex.kind==='drop')return Math.max(0,...d.flatMap(s=>[Number(s.weight1)||0,Number(s.weight2)||0]));if(!['weight','weightBox'].includes(ex.kind))return 0;return Math.max(0,...d.map(s=>Number(s.weight)||0))}
 function repsAtMax(id,w,max){const d=w?.data?.[id];if(!Array.isArray(d)||!max)return 0;return d.reduce((n,s)=>n+((Number(s.weight)||0)===max?(Number(s.reps)||0):0),0)}
+function historicalMax(id,w,reference){
+ if(!w)return 0;
+ const key=reportResolvedIdentity(reference,id).key;
+ return Math.max(0,...Object.keys(w.data||{}).filter(other=>reportResolvedIdentity(w,other).key===key).map(other=>exerciseMax(other,w)));
+}
+function historicalRepsAtMax(id,w,max,reference){
+ if(!w||!max)return 0;
+ const key=reportResolvedIdentity(reference,id).key;
+ return Object.keys(w.data||{}).filter(other=>reportResolvedIdentity(w,other).key===key).reduce((n,other)=>n+repsAtMax(other,w,max),0);
+}
 function comparablePrevious(w){return [...db.history].filter(h=>h.day===w.day&&h.id!==w.id&&(h.finishedAt||h.date)<(w.finishedAt||w.date)).sort((a,b)=>(b.finishedAt||b.date).localeCompare(a.finishedAt||a.date))[0]}
 function workoutHighlights(w){
  const previous=comparablePrevious(w),highlights=[],improvements=[];
  for(const id of Object.keys(w.data)){
   const ex=exerciseDefinition(id),now=exerciseMax(id,w);if(!ex||!now)continue;
-  const priorBest=Math.max(0,...db.history.filter(h=>h.id!==w.id).map(h=>exerciseMax(id,h)));
-  const previousMax=exerciseMax(id,previous);
+  const priorBest=Math.max(0,...db.history.filter(h=>h.id!==w.id).map(h=>historicalMax(id,h,w)));
+  const previousMax=historicalMax(id,previous,w);
   if(priorBest&&now>priorBest){improvements.push({rank:100+now,text:`⭐ New ${ex.name} personal best — ${now} lb`});continue}
   if(priorBest&&now===priorBest){improvements.push({rank:70,text:`⭐ Matched your best ${ex.name} — ${now} lb`});continue}
   if(previousMax&&now>previousMax){improvements.push({rank:80,text:`⭐ Increased ${ex.name} from ${previousMax} to ${now} lb`});continue}
-  if(previousMax&&now===previousMax&&repsAtMax(id,w,now)>repsAtMax(id,previous,previousMax)) improvements.push({rank:60,text:`⭐ More reps at your top ${ex.name} weight`});
+  if(previousMax&&now===previousMax&&repsAtMax(id,w,now)>historicalRepsAtMax(id,previous,previousMax,w)) improvements.push({rank:60,text:`⭐ More reps at your top ${ex.name} weight`});
  }
  improvements.sort((a,b)=>b.rank-a.rank);highlights.push(...improvements.slice(0,3).map(x=>x.text));
  const priorVolume=previous?totalVolume(previous):0,volume=totalVolume(w);
@@ -625,7 +662,7 @@ function exerciseHtml(id,exerciseIndex=0,stationNumber=1){
  if(ex.kind==='cardio') body=`<div class="field-grid three"><div class="field"><label>Speed</label><input inputmode="decimal" value="${esc(d.speed)}" onchange="updateValue('${id}',0,'speed',this.value)"></div><div class="field"><label>Distance</label><input inputmode="decimal" value="${esc(d.distance)}" onchange="updateValue('${id}',0,'distance',this.value)"></div><div class="field"><label>Difficulty</label><select onchange="updateValue('${id}',0,'difficulty',this.value)">${DIFFICULTIES.map(([v,l])=>`<option value="${v}" ${d.difficulty===v?'selected':''}>${l}</option>`).join('')}</select></div></div><label class="technique-focus"><input type="checkbox" ${d.techniqueFocus?'checked':''} onchange="updateValue('${id}',0,'techniqueFocus',this.checked)"><span>🎯 Technique Focus</span><span class="tf-note">intentional form / technique work</span></label><div class="field" style="margin-top:8px"><label>Notes</label><input value="${esc(d.notes)}" placeholder="Incline, intervals, most/all…" onchange="updateValue('${id}',0,'notes',this.value)"></div>`;
  else body=d.map((s,i)=>setHtml(id,ex,s,i)).join('')+`<div class="actions"><button onclick="addSet('${id}',true)">Repeat Previous Performance</button><button onclick="addSet('${id}',false)">Add Empty Set</button></div>`;
  const inc=ex.increment!=null?`<div class="increment-row">Weight +/− changes by <select onchange="setIncrement('${id}',this.value)">${INCREMENTS.map(v=>`<option value="${v}" ${currentIncrement(id)===v?'selected':''}>${v} lb</option>`).join('')}</select></div>`:'';
- return `<div class="exercise" style="--exercise-bg:${exerciseColor(exerciseIndex,stationNumber)}"><h3>${ex.name}</h3><div class="hint">${ex.target?`Target: ${ex.target}`:ex.label}${ex.note?` · ${ex.note}`:''}</div>${ex.cue?`<div class="cue"><strong>Coach cue:</strong> ${coachCueHtml(ex.cue)}</div>`:''}<div class="previous">${lastExerciseSummary(id)}</div>${body}${inc}</div>`;
+ return `<div class="exercise" style="--exercise-bg:${exerciseColor(exerciseIndex,stationNumber)}"><h3>${ex.name}</h3><div class="hint">${ex.target?`Target: ${ex.target}`:ex.label}${ex.note?` · ${ex.note}`:''}</div>${ex.cue?`<div class="cue"><strong>Coach cue:</strong> ${coachCueHtml(ex.cue)}</div>`:''}<div class="previous">${esc(lastExerciseSummary(id))}</div>${body}${inc}</div>`;
 }
 // Circuit inputs are an additive workout property; calculated per-exercise sets
 // remain the source for volume, history, backups and existing progress reports.
@@ -757,7 +794,7 @@ function circuitResultLines(w){
  });
 }
 function circuitPrevious(id){
- const record=mostRecentExerciseRecord(id),rows=record?.workout?.data?.[record.exerciseId];
+ const record=mostRecentExerciseRecord(id),rows=record?.data;
  const last=Array.isArray(rows)?[...rows].reverse().find(s=>Number(s.reps)>0):null;
  if(!last)return '';
  return 'Last: '+(last.weight!==undefined&&last.weight!==''?last.weight+' lb · ':'')+last.reps+' reps'+(last.difficulty?' · '+last.difficulty:'')+' ('+formatHistoryDate(record.workout.date)+')';
@@ -817,23 +854,45 @@ function openAllTimeReport(){view.screen='allTimeReport';render()}
 function openStarsReport(){view.screen='starsReport';render()}
 function backToReports(){view.screen='reports';render()}
 function exerciseIndexRows(){
- const defs=allExerciseDefinitions(),stats={};
+ const stats=new Map();
  for(const w of db.history||[]){
+  const seen=new Set();
   for(const [id,d] of Object.entries(w.data||{})){
-   const ex=defs[id]||exerciseDefinition(id);const st=stats[id]||(stats[id]={id,name:ex.name,category:ex.category||'Other',first:w.date,last:w.date,workouts:0,best:0,repsAtBest:0,volume:0});
-   st.first=st.first<w.date?st.first:w.date;st.last=st.last>w.date?st.last:w.date;st.workouts++;
+   if(!hasExerciseData(d))continue;
+   const ex=exerciseDefinition(id),resolved=reportResolvedIdentity(w,id),key=resolved.key;
+   let st=stats.get(key);
+   if(!st){
+    const name=key==='barbell back squat'?'Barbell Back Squat':key==='barbell deadlift'?'Barbell Deadlift':resolved.name;
+    st={key,name,category:ex.category||'Other',first:w.date,last:w.date,workouts:0,best:0,repsAtBest:0,bestDate:'',terms:new Set([key,name])};
+    stats.set(key,st);
+   }
+   st.terms.add(id);st.terms.add(ex.name);
+   st.first=st.first<w.date?st.first:w.date;st.last=st.last>w.date?st.last:w.date;
+   if(!seen.has(key)){st.workouts++;seen.add(key)}
    if(Array.isArray(d))for(const set of d){
-    const wt=Number(set.weight??set.weight1)||0,reps=Number(set.reps)||0;
-    if(wt>st.best){st.best=wt;st.repsAtBest=reps}else if(wt===st.best)st.repsAtBest=Math.max(st.repsAtBest,reps);
-    if(ex.multiplier)st.volume+=wt*reps*ex.multiplier;
+    const wt=ex.kind==='drop'?Math.max(Number(set.weight1)||0,Number(set.weight2)||0):Number(set.weight)||0,reps=Number(set.reps)||0;
+    if(wt>0&&(wt>st.best||(wt===st.best&&(reps>st.repsAtBest||(reps===st.repsAtBest&&w.date>st.bestDate))))){
+     st.best=wt;st.repsAtBest=reps;st.bestDate=w.date;
+    }
    }
   }
  }
- return Object.values(stats).sort((a,b)=>a.name.localeCompare(b.name));
+ return [...stats.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
+function filterExerciseIndex(){
+ const input=document.getElementById('exerciseIndexSearch'),count=document.getElementById('exerciseIndexCount'),empty=document.getElementById('exerciseIndexEmpty');
+ if(!input||!count||!empty)return;
+ const terms=normalizeExerciseIdentity(input.value).split(' ').filter(Boolean);
+ const rows=[...document.querySelectorAll('[data-exercise-search]')];
+ let visible=0;
+ for(const row of rows){const match=terms.every(term=>row.dataset.exerciseSearch.includes(term));row.hidden=!match;if(match)visible++}
+ count.textContent=terms.length?`${visible} of ${rows.length} exercises`:`${rows.length} exercises`;
+ empty.hidden=visible>0;
+ empty.textContent=rows.length?'No matching exercises.':'The index will populate as workouts are imported or completed.';
 }
 function renderExerciseIndex(){
  const rows=exerciseIndexRows();
- return `<section class="card pad"><strong>Exercise Index</strong><div class="sub">Built automatically from your workout history.</div>${rows.length?rows.map(r=>`<div class="history-item"><div class="history-title">${esc(r.name)}</div><div class="history-meta">${esc(r.category)} · ${r.workouts} workout${r.workouts===1?'':'s'} · ${r.first} to ${r.last}</div>${r.best?`<div class="sub" style="margin-top:5px">Best recorded weight: ${r.best} lb${r.repsAtBest?` × ${r.repsAtBest}`:''}</div>`:''}</div>`).join(''):'<p class="sub">The index will populate as workouts are imported or completed.</p>'}</section>`;
+ return `<section class="card pad"><strong>Exercise Index</strong><div class="sub">Built automatically from your workout history.</div><div class="field" style="margin:12px 0"><label for="exerciseIndexSearch">Search exercises</label><input id="exerciseIndexSearch" type="search" placeholder="e.g. back squat or deadlift" oninput="filterExerciseIndex()" autocomplete="off"></div><div id="exerciseIndexCount" class="match-count" aria-live="polite">${rows.length} exercises</div>${rows.map(r=>`<div class="history-item" data-exercise-search="${esc(normalizeExerciseIdentity([...r.terms,r.category].join(' ')))}"><div class="history-title">${esc(r.name)}</div><div class="history-meta">${esc(r.category)} · ${r.workouts} workout${r.workouts===1?'':'s'} · ${esc(r.first)} to ${esc(r.last)}</div>${r.best?`<div class="sub" style="margin-top:5px">Best recorded weight: ${r.best} lb${r.repsAtBest?` × ${r.repsAtBest}`:''}${r.bestDate?` · ${esc(formatHistoryDate(r.bestDate))}`:''}</div>`:''}</div>`).join('')}<p id="exerciseIndexEmpty" class="sub" ${rows.length?'hidden':''}>The index will populate as workouts are imported or completed.</p></section>`;
 }
 
 const LONG_BAND_STRENGTH={Green:1,Blue:2,Orange:3,Red:4,Purple:5};
@@ -1019,6 +1078,8 @@ function reportExerciseStation(w,id){return reportHistoricalStationHint(w,id)||r
 function reportResolvedIdentity(w,id){
  const raw=String(id||''),canonical=canonicalExerciseId(raw),baseKey=historicalExerciseKey(id),ex=exerciseDefinition(id);
  const normalizedName=normalizeExerciseIdentity(ex.name);
+ if(['barbell_back_squat','back_squat','backSquat'].includes(raw)||baseKey==='barbell back squat')return {key:'barbell back squat',name:'Barbell Back Squat'};
+ if(['barbell_deadlift','conventional_deadlift'].includes(canonical))return {key:'barbell deadlift',name:'Barbell Deadlift'};
  // Explicit equipment in the exercise name is authoritative and never overridden by station inference.
  if(/^barbell\s+/.test(normalizedName)||/^dumbbell\s+/.test(normalizedName))return {key:baseKey,name:ex.name};
  if(!REPORT_STATION_EQUIPMENT_IDS.has(raw)&&!REPORT_STATION_EQUIPMENT_IDS.has(canonical))return {key:baseKey,name:ex.name};
@@ -1205,7 +1266,7 @@ function renderHistory(){
  return `<section class="card pad"><strong>Workout History</strong><div class="sub">Your strength story, workout by workout. Tap Edit to correct a completed workout.</div>${rows.length?rows.map(w=>`<div class="history-item"><div class="history-top"><div><div class="history-title">${w.day} · ${w.title}</div><div class="history-meta">${w.date} · ${totalVolume(w).toLocaleString()} lb volume</div></div><div class="actions" style="margin-top:0"><button class="small-btn" onclick="editWorkout('${w.id}')">Edit</button><button class="small-btn" onclick="downloadBackup(db.history.find(x=>x.id==='${w.id}'))">Backup</button></div></div>${circuitResultLines(w).map(line=>`<div class="sub" style="margin-top:6px">${esc(line)}</div>`).join('')}${(w.highlights||[]).slice(0,3).map(h=>`<div class="sub" style="margin-top:6px">${esc(h)}</div>`).join('')}${w.notes?`<div class="sub" style="margin-top:6px">${esc(w.notes)}</div>`:''}</div>`).join(''):'<p class="sub">No completed workouts yet.</p>'}</section>`;
 }
 function render(){
- migrateDatabaseToV14();migrateOldFriday();const app=document.getElementById('app'),footer=document.getElementById('footer'),back=document.getElementById('backBtn'),sub=document.getElementById('headerSub'),top=document.getElementById('topBtn');
+ migrateOldFriday();const app=document.getElementById('app'),footer=document.getElementById('footer'),back=document.getElementById('backBtn'),sub=document.getElementById('headerSub'),top=document.getElementById('topBtn');
  back.classList.toggle('hidden',view.screen==='home');back.onclick=goHome;top.classList.toggle('hidden',!['reports','monthlyReport','allTimeReport','starsReport','history','exerciseIndex'].includes(view.screen));
  if(view.screen==='home'){sub.textContent='Know your history. Challenge yourself appropriately.';app.innerHTML=renderHome();footer.classList.add('hidden')}
  if(view.screen==='workout'){sub.textContent=`${view.editingId?'Editing · ':''}${view.day} · ${programs[view.day].title} · ${programs[view.day].month||'August 2026'}`;app.innerHTML=renderWorkout();footer.classList.remove('hidden');footer.innerHTML=view.editingId?`<button onclick="cancelEdit()">Cancel</button><button class="primary" onclick="finishWorkout()">Save Changes</button>`:`<button onclick="resetWorkout()">Reset</button><button class="primary" ${allStationsDone(view.workout)?'':'disabled'} onclick="finishWorkout()">Finish Workout</button>`}
@@ -1222,3 +1283,4 @@ window.addEventListener('beforeunload',()=>{saveDraft();releaseWakeLock()});rend
 </script>
 </body>
 </html>
+
